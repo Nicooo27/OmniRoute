@@ -181,30 +181,19 @@ function extractStreamError(body: JsonRecord): ComboTestStreamResult["error"] {
   };
 }
 
-function extractStreamPayload(
-  payload: string
-): (ComboTestStreamResult & { reasoning?: string }) | undefined {
+function extractStreamPayload(payload: string): ComboTestStreamResult | undefined {
   try {
     const body = JSON.parse(payload);
     const error = extractStreamError(asRecord(body));
     if (error) return { text: "", error };
 
     const collected: string[] = [];
-    const reasoningParts: string[] = [];
-    const direct = extractComboTestResponseText(body, false);
-    if (direct) collected.push(direct);
-    else {
-      const fallback = extractComboTestResponseText(body);
-      if (fallback) reasoningParts.push(fallback);
-    }
     for (const choice of Array.isArray(body?.choices) ? body.choices : []) {
       const delta = asRecord(choice?.delta);
-      const content = extractTextFromContent(delta.content, true);
-      const reasoning = extractReasoningText(delta);
+      const content = extractTextFromContent(delta.content);
       if (content) collected.push(content);
-      if (reasoning) reasoningParts.push(reasoning);
     }
-    return { text: collected.join(""), reasoning: reasoningParts.join("") };
+    return { text: collected.join("") };
   } catch {
     // Ignore malformed/non-JSON SSE events; a later valid event can still
     // prove that the model is healthy.
@@ -214,7 +203,6 @@ function extractStreamPayload(
 
 export function extractComboTestStreamResult(streamBody: string): ComboTestStreamResult {
   const collected: string[] = [];
-  const reasoningParts: string[] = [];
   let streamError: ComboTestStreamResult["error"];
   for (const line of streamBody.split(/\r?\n/)) {
     if (!line.startsWith("data:")) continue;
@@ -223,16 +211,9 @@ export function extractComboTestStreamResult(streamBody: string): ComboTestStrea
     const result = extractStreamPayload(payload);
     if (!result) continue;
     if (result.error) streamError = result.error;
-    else {
-      if (result.text) collected.push(result.text);
-      if (result.reasoning) reasoningParts.push(result.reasoning);
-    }
+    else if (result.text) collected.push(result.text);
   }
-  const content = collected.join("").trim();
-  return {
-    text: content || reasoningParts.join("").trim(),
-    ...(streamError ? { error: streamError } : {}),
-  };
+  return { text: collected.join("").trim(), ...(streamError ? { error: streamError } : {}) };
 }
 
 export function extractComboTestStreamText(streamBody: string): string {

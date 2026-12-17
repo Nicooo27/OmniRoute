@@ -290,6 +290,7 @@ import {
   resolveScopedConnectionRestrictions,
 } from "../services/connectionRestrictions.ts";
 import { resolveAntigravityClientEffortRoute } from "../services/antigravityClientEffortRouting.ts";
+import { evaluateKgwRouting } from "../../lib/providerModels/kiloAiGatewayRoutingGuard";
 
 registerCodexQuotaFetcher();
 registerQuotaTrackersBatch();
@@ -735,6 +736,28 @@ async function handleAdmittedChat(
 
   // A trusted endpoint-tag mismatch is a local client error, not a provider or
   // connection health failure. Exact combo names are exempt in the resolver.
+  // Guarda de enrutamiento kilo-ai-gateway (kgw/): solo se permiten modelos
+  // que el catalogo de Kilo AI Gateway identifique inequívocamente como
+  // gratuitos. Los modelos de pago y los no identificados como gratuitos se
+  // bloquean en modalidad anonima. Esta guarda es independiente de kc/,
+  // kilocode/ y cualquier otro proveedor.
+  if (typeof modelStr === "string" && modelStr.startsWith("kgw/")) {
+    const kgwDecision = await evaluateKgwRouting(modelStr);
+    if (!kgwDecision.allowed) {
+      return logHandlerRejection(
+        errorResponse(HTTP_STATUS.BAD_REQUEST, kgwDecision.message),
+        {
+          path: new URL(request.url).pathname,
+          model: modelStr,
+          requestBody: body ?? null,
+          apiKeyId: null,
+          apiKeyName: null,
+          correlationId: reqId,
+        }
+      );
+    }
+  }
+
   const endpointMismatch = await getChatEndpointMismatch(modelStr);
   if (endpointMismatch) {
     return logHandlerRejection(errorResponse(HTTP_STATUS.BAD_REQUEST, endpointMismatch), {
