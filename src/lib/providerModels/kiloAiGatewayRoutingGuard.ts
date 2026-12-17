@@ -134,12 +134,19 @@ export function evaluateKgwRoutingSync(modelId: string): KgwRoutingDecision {
     };
   }
 
+  // Comprobar TTL del cache: si esta caducado (>= 2 minutos), falla de forma
+  // segura en lugar de servir informacion obsoleta.
+  if (_freeModelsCache && Date.now() - _freeModelsCacheAt >= FREE_MODELS_CACHE_TTL_MS) {
+    _freeModelsCache = null;
+    _freeModelsCacheAt = 0;
+  }
+
   if (!_freeModelsCache) {
     return {
       allowed: false,
       prefixedModelId: null,
       reason: "catalog-error",
-      message: "Cache de modelos gratuitos no disponible y no se puede consultar el catalogo de forma sincrona. Modelo bloqueado por seguridad.",
+      message: "Cache de modelos gratuitos no disponible o caducado (TTL de 2 minutos agotado) y no se puede consultar el catalogo de forma sincrona. Modelo bloqueado por seguridad.",
     };
   }
 

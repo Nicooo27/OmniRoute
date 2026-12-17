@@ -143,6 +143,35 @@ test("evaluateKgwRoutingSync: permite modelos sin prefijo kgw/", async () => {
   assert.equal(decision.allowed, true);
 });
 
+test("evaluateKgwRoutingSync: bloquea cuando el cache esta caducado (TTL de 2 minutos agotado)", async () => {
+  mockFetch([makeFreeModel("kilo-auto/free")]);
+  // Poblar cache via la ruta async.
+  await evaluateKgwRouting("kgw/kilo-auto/free");
+
+  // Avanzar el reloj mas del TTL (2 minutos) para que el cache expire.
+  const originalDateNow = Date.now;
+  Date.now = () => originalDateNow() + 3 * 60 * 1000; // 3 minutos en el futuro
+
+  try {
+    const decision = evaluateKgwRoutingSync("kgw/kilo-auto/free");
+    assert.equal(decision.allowed, false);
+    assert.equal(decision.prefixedModelId, null);
+    assert.equal(decision.reason, "catalog-error");
+    assert.ok(decision.message.includes("caducado") || decision.message.includes("TTL"));
+  } finally {
+    Date.now = originalDateNow;
+  }
+});
+
+test("evaluateKgwRoutingSync: permite cuando el cache aun esta fresco (dentro del TTL)", async () => {
+  mockFetch([makeFreeModel("kilo-auto/free")]);
+  await evaluateKgwRouting("kgw/kilo-auto/free"); // poblar cache fresco
+
+  const decision = evaluateKgwRoutingSync("kgw/kilo-auto/free");
+  assert.equal(decision.allowed, true);
+  assert.equal(decision.prefixedModelId, "kgw/kilo-auto/free");
+});
+
 test("evaluateKgwRouting: conserva identificador con barras internas (nvidia/nemotron-3.5-super-vl:free)", async () => {
   mockFetch([makeFreeModel("nvidia/nemotron-3.5-super-vl:free")]);
 
